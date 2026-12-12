@@ -9,4 +9,4 @@ coverage/
 data/
 .aistudio/
 .playwright-cli/
-public/assets/aistudio/
+.gmp_cache/
