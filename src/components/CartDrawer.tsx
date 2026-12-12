@@ -20,13 +20,15 @@ import type {
   ServerQuote,
   StorefrontSettings,
 } from '../types';
-import { formatPKR } from '../utils/format';
+import { formatPKR, resolveAssetUrl } from '../utils/format';
+import { computeStaticQuote, submitStaticOrder } from '../utils/staticStore';
 
 interface CartDrawerProps {
   open: boolean;
   items: CartItem[];
   products: Product[];
   settings: StorefrontSettings;
+  staticMode?: boolean;
   onClose: () => void;
   onUpdateQty: (cartKey: string, nextQty: number) => void;
   onRemoveItem: (cartKey: string) => void;
@@ -104,7 +106,9 @@ function triggerWhatsAppDispatch(url: string) {
 export const CartDrawer: React.FC<CartDrawerProps> = ({
   open,
   items,
+  products,
   settings,
+  staticMode = false,
   onClose,
   onUpdateQty,
   onRemoveItem,
@@ -185,22 +189,58 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     setQuoting(true);
     setQuoteError('');
 
-    fetch('/api/cart/quote', {
+    const mappedItems = items.map((it) => ({
+      productId: it.productId,
+      sizeName: it.sizeName,
+      selectedExtras: it.selectedExtras,
+      quantity: it.quantity,
+      notes: it.notes,
+    }));
+
+    const runStaticQuote = () => {
+      try {
+        const q = computeStaticQuote({
+          products,
+          settings,
+          orderType,
+          discountCode: appliedCode,
+          items: mappedItems,
+        });
+        if (!cancelled) {
+          setQuote(q);
+          setQuoteError('');
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setQuoteError(err instanceof Error ? err.message : 'Unable to quote cart.');
+          if (appliedCode) setAppliedCode(null);
+        }
+      } finally {
+        if (!cancelled) setQuoting(false);
+      }
+    };
+
+    if (staticMode) {
+      runStaticQuote();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    fetch('./api/cart/quote', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         orderType,
         discountCode: appliedCode,
-        items: items.map((it) => ({
-          productId: it.productId,
-          sizeName: it.sizeName,
-          selectedExtras: it.selectedExtras,
-          quantity: it.quantity,
-          notes: it.notes,
-        })),
+        items: mappedItems,
       }),
     })
       .then(async (r) => {
+        const contentType = r.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
+          throw new Error('__STATIC_FALLBACK__');
+        }
         const data = await r.json();
         if (!r.ok) throw new Error(data.error || 'Could not calculate total.');
         return data as ServerQuote;
@@ -209,22 +249,25 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         if (!cancelled) {
           setQuote(q);
           setQuoteError('');
+          setQuoting(false);
         }
       })
       .catch((err) => {
+        if (err instanceof Error && err.message === '__STATIC_FALLBACK__') {
+          runStaticQuote();
+          return;
+        }
         if (!cancelled) {
           setQuoteError(err instanceof Error ? err.message : 'Unable to quote cart.');
           if (appliedCode) setAppliedCode(null);
+          setQuoting(false);
         }
-      })
-      .finally(() => {
-        if (!cancelled) setQuoting(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [open, items, orderType, appliedCode]);
+  }, [open, items, products, settings, staticMode, orderType, appliedCode]);
 
   if (!open) return null;
 
@@ -254,8 +297,47 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     }
 
     setSubmitting(true);
+    const mappedItems = items.map((it) => ({
+      productId: it.productId,
+      sizeName: it.sizeName,
+      selectedExtras: it.selectedExtras,
+      quantity: it.quantity,
+      notes: it.notes,
+    }));
+
+    const finishSuccess = (result: OrderConfirmationResult) => {
+      setConfirmation(result);
+      setConfirmed(true);
+      onClearCart();
+      setIdempotencyKey(generateIdempotencyKey());
+      onOrderSent?.(result.orderNumber);
+
+      if (result.whatsappConfigured && result.whatsappUrl) {
+        triggerWhatsAppDispatch(result.whatsappUrl);
+      }
+    };
+
     try {
-      const resp = await fetch('/api/orders', {
+      if (staticMode) {
+        finishSuccess(
+          submitStaticOrder({
+            products,
+            settings,
+            customerName: customerName.trim(),
+            customerPhone: customerPhone.trim(),
+            orderType,
+            deliveryAddress: deliveryAddress.trim(),
+            area: area.trim(),
+            paymentMethod,
+            instructions: instructions.trim(),
+            discountCode: appliedCode,
+            items: mappedItems,
+          }),
+        );
+        return;
+      }
+
+      const resp = await fetch('./api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -270,31 +352,35 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           paymentMethod,
           instructions: instructions.trim(),
           discountCode: appliedCode,
-          items: items.map((it) => ({
-            productId: it.productId,
-            sizeName: it.sizeName,
-            selectedExtras: it.selectedExtras,
-            quantity: it.quantity,
-            notes: it.notes,
-          })),
+          items: mappedItems,
         }),
       });
+      const contentType = resp.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        finishSuccess(
+          submitStaticOrder({
+            products,
+            settings,
+            customerName: customerName.trim(),
+            customerPhone: customerPhone.trim(),
+            orderType,
+            deliveryAddress: deliveryAddress.trim(),
+            area: area.trim(),
+            paymentMethod,
+            instructions: instructions.trim(),
+            discountCode: appliedCode,
+            items: mappedItems,
+          }),
+        );
+        return;
+      }
+
       const data = await resp.json();
       if (!resp.ok) {
         throw new Error(data.error || 'Failed to submit order.');
       }
 
-      const result = data as OrderConfirmationResult;
-      setConfirmation(result);
-      setConfirmed(true);
-      onClearCart();
-      setIdempotencyKey(generateIdempotencyKey());
-      onOrderSent?.(result.orderNumber);
-
-      // Automatically dispatch WhatsApp order sheet on submission
-      if (result.whatsappConfigured && result.whatsappUrl) {
-        triggerWhatsAppDispatch(result.whatsappUrl);
-      }
+      finishSuccess(data as OrderConfirmationResult);
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Network error submitting order.');
     } finally {
@@ -489,7 +575,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     <div key={item.cartKey} className="py-3 flex gap-3">
                       {item.imageUrl && (
                         <img
-                          src={item.imageUrl}
+                          src={resolveAssetUrl(item.imageUrl)}
                           alt={item.productName}
                           referrerPolicy="no-referrer"
                           className="w-14 h-14 rounded-lg object-cover bg-neutral-100 shrink-0"

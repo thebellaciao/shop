@@ -8,6 +8,8 @@ import { MenuSection } from './components/MenuSection';
 import { ProductModal } from './components/ProductModal';
 import { StorefrontExtras } from './components/StorefrontExtras';
 import type { CartItem, Product, StorefrontData } from './types';
+import { resolveAssetUrl } from './utils/format';
+import { STATIC_STOREFRONT } from './utils/staticStore';
 
 const CART_STORAGE_KEY = 'bc_cart_v1';
 
@@ -24,9 +26,12 @@ function loadInitialCart(): CartItem[] {
 
 export default function App() {
   const [route, setRoute] = useState<'store' | 'admin'>(() =>
-    window.location.pathname.startsWith('/admin') ? 'admin' : 'store',
+    window.location.pathname.endsWith('/admin') || window.location.hash === '#admin'
+      ? 'admin'
+      : 'store',
   );
   const [storefront, setStorefront] = useState<StorefrontData | null>(null);
+  const [staticMode, setStaticMode] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -47,17 +52,35 @@ export default function App() {
   });
 
   const fetchStorefront = useCallback(async () => {
+    const isLikelyStaticHost =
+      window.location.hostname.endsWith('.github.io') ||
+      window.location.pathname.startsWith('/shop');
+    if (isLikelyStaticHost) {
+      setStaticMode(true);
+      setStorefront(STATIC_STOREFRONT);
+      setLoadError('');
+      setLoading(false);
+      return;
+    }
+
     try {
-      const resp = await fetch('/api/storefront');
-      if (!resp.ok) throw new Error('Unable to load menu data.');
+      const resp = await fetch('./api/storefront');
+      const contentType = resp.headers.get('content-type') || '';
+      if (!resp.ok || !contentType.includes('application/json')) {
+        throw new Error('Static host mode');
+      }
       const data = (await resp.json()) as StorefrontData;
       setStorefront(data);
+      setStaticMode(false);
       if (data.settings.language === 'ur' && data.settings.urdu_enabled) {
         setLang('ur');
       }
       setLoadError('');
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Unable to connect to restaurant server.');
+    } catch {
+      // Graceful fallback for static hosts (e.g. GitHub Pages) with no Node backend
+      setStaticMode(true);
+      setStorefront(STATIC_STOREFRONT);
+      setLoadError('');
     } finally {
       setLoading(false);
     }
@@ -82,11 +105,19 @@ export default function App() {
   }, [cart]);
 
   useEffect(() => {
-    const onPopState = () => {
-      setRoute(window.location.pathname.startsWith('/admin') ? 'admin' : 'store');
+    const onLocationChange = () => {
+      setRoute(
+        window.location.pathname.endsWith('/admin') || window.location.hash === '#admin'
+          ? 'admin'
+          : 'store',
+      );
     };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    window.addEventListener('popstate', onLocationChange);
+    window.addEventListener('hashchange', onLocationChange);
+    return () => {
+      window.removeEventListener('popstate', onLocationChange);
+      window.removeEventListener('hashchange', onLocationChange);
+    };
   }, []);
 
   const showToast = (msg: string) => {
@@ -97,12 +128,16 @@ export default function App() {
   };
 
   const navigateTo = (target: 'store' | 'admin') => {
-    const targetPath = target === 'admin' ? '/admin' : '/';
-    if (window.location.pathname !== targetPath) {
-      window.history.pushState({}, '', targetPath);
+    if (staticMode || window.location.pathname.includes('/shop')) {
+      window.location.hash = target === 'admin' ? '#admin' : '';
+    } else {
+      const targetPath = target === 'admin' ? '/admin' : '/';
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({}, '', targetPath);
+      }
     }
     setRoute(target);
-    if (target === 'store') {
+    if (target === 'store' && !staticMode) {
       fetchStorefront();
     }
   };
@@ -228,7 +263,8 @@ export default function App() {
       <>
         {quotaBanner}
         <AdminApp
-          logoUrl={storefront?.settings.logo_url || '/uploads/bella-ciao-logo.png'}
+          logoUrl={resolveAssetUrl(storefront?.settings.logo_url, './uploads/bella-ciao-logo.png')}
+          staticMode={staticMode}
           onLogoUpdated={(nextUrl) =>
             setStorefront((prev) =>
               prev
@@ -255,7 +291,7 @@ export default function App() {
         <div className="text-center space-y-2">
           <div className="w-12 h-12 mx-auto rounded-full bg-[#141416] flex items-center justify-center">
             <img
-              src="/uploads/bella-ciao-logo.png"
+              src="./uploads/bella-ciao-logo.png"
               alt="Bella Ciao Logo"
               className="w-10 h-10 object-contain rounded-full"
             />
@@ -337,6 +373,7 @@ export default function App() {
           categories={storefront.categories}
           products={storefront.products}
           lang={lang}
+          staticMode={staticMode}
           lastOrderNumber={lastOrderNumber}
           onSelectProduct={(prod) => handleSelectProduct(prod)}
           onQuickOrder={handleQuickOrderProduct}
@@ -362,6 +399,7 @@ export default function App() {
         items={cart}
         products={storefront.products}
         settings={storefront.settings}
+        staticMode={staticMode}
         onClose={() => setCartOpen(false)}
         onUpdateQty={handleUpdateQty}
         onRemoveItem={handleRemoveCartItem}

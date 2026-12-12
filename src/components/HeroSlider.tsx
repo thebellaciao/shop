@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Flame, Search } from 'lucide-react';
 import type { Banner, StorefrontSettings } from '../types';
+import { resolveAssetUrl } from '../utils/format';
 
 interface HeroSliderProps {
   banners: Banner[];
@@ -29,7 +30,7 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ banners, settings }) => 
               'Classic Pizzas, Special Kebab & Crown Crusts, Crispy Burgers, and Deals — order directly via WhatsApp.',
             button_text: 'Browse Menu',
             button_link: '#menu',
-            media_url: '/src/assets/images/hero_bella_ciao_feast_1796930482756.jpg',
+            media_url: './src/assets/images/hero_bella_ciao_feast_1796930482756.jpg',
             media_type: 'image',
             desktop_crop: 'center',
             mobile_crop: 'center',
@@ -68,7 +69,7 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ banners, settings }) => 
             >
               {slide.media_type === 'video' ? (
                 <video
-                  src={slide.media_url}
+                  src={resolveAssetUrl(slide.media_url)}
                   autoPlay
                   muted
                   loop
@@ -78,7 +79,7 @@ export const HeroSlider: React.FC<HeroSliderProps> = ({ banners, settings }) => 
                 />
               ) : (
                 <img
-                  src={slide.media_url}
+                  src={resolveAssetUrl(slide.media_url)}
                   alt={slide.title || settings.restaurant_name}
                   referrerPolicy="no-referrer"
                   className={`w-full h-full object-cover ${posClass}`}

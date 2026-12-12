@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Minus, Plus, ShoppingBag, X } from 'lucide-react';
 import type { CartItem, Product } from '../types';
-import { formatPKR } from '../utils/format';
+import { formatPKR, resolveAssetUrl } from '../utils/format';
 
 interface ProductModalProps {
   product: Product | null;
@@ -98,7 +98,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         <div className="relative h-48 sm:h-56 bg-neutral-100 shrink-0">
           {product.image_url && (
             <img
-              src={product.image_url}
+              src={resolveAssetUrl(product.image_url)}
               alt={product.name}
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"

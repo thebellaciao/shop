@@ -30,12 +30,14 @@ type AdminTab =
 
 interface AdminAppProps {
   logoUrl: string;
+  staticMode?: boolean;
   onLogoUpdated: (nextUrl: string) => void;
   onBackToStore: () => void;
 }
 
 export const AdminApp: React.FC<AdminAppProps> = ({
   logoUrl,
+  staticMode = false,
   onLogoUpdated,
   onBackToStore,
 }) => {
@@ -46,9 +48,15 @@ export const AdminApp: React.FC<AdminAppProps> = ({
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
 
   const checkSession = useCallback(async () => {
+    if (staticMode) {
+      setAuthLoading(false);
+      return;
+    }
     setAuthLoading(true);
     try {
-      const resp = await fetch('/api/auth/status');
+      const resp = await fetch('./api/auth/status');
+      const contentType = resp.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) return;
       const data = await resp.json();
       setInitialized(Boolean(data.initialized));
       setEnvPasscodeConfigured(Boolean(data.envPasscodeConfigured));
@@ -56,20 +64,48 @@ export const AdminApp: React.FC<AdminAppProps> = ({
     } finally {
       setAuthLoading(false);
     }
-  }, []);
+  }, [staticMode]);
 
   useEffect(() => {
     checkSession();
   }, [checkSession]);
 
   const handleLogout = async () => {
-    await fetch('/api/auth/logout', {
+    await fetch('./api/auth/logout', {
       method: 'POST',
       headers: { 'X-Requested-With': 'BellaCiaoAdmin' },
     });
     setUser(null);
     setActiveTab('overview');
   };
+
+  if (staticMode) {
+    return (
+      <div className="min-h-screen bg-[#141416] text-white flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-[#1E1E22] border border-white/10 rounded-2xl p-6 text-center space-y-4">
+          <img
+            src={logoUrl || './uploads/bella-ciao-logo.png'}
+            alt="Bella Ciao Logo"
+            className="w-16 h-16 mx-auto rounded-full object-contain bg-black"
+          />
+          <h1 className="font-display font-extrabold text-2xl">
+            Admin Back Office Requires Live Server
+          </h1>
+          <p className="text-sm text-white/75 leading-relaxed">
+            GitHub Pages serves the static ordering website (menu, cart, and WhatsApp order checkout). To log in and edit prices, banners, or track live kitchen orders, open your full-stack app URL.
+          </p>
+          <button
+            type="button"
+            onClick={onBackToStore}
+            className="w-full h-11 rounded-xl bg-[#C8102E] hover:bg-[#A60D25] text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to Menu</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (authLoading) {
     return (

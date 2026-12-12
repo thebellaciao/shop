@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Flame, Plus, Search, SlidersHorizontal, Sparkles, Utensils, X } from 'lucide-react';
 import type { CartItem, Category, Product } from '../types';
-import { formatPKR, getStartingPrice, LABELS } from '../utils/format';
+import { formatPKR, getStartingPrice, LABELS, resolveAssetUrl } from '../utils/format';
 
 interface MenuSectionProps {
   categories: Category[];
@@ -173,7 +173,7 @@ export const MenuSection: React.FC<MenuSectionProps> = ({
             className="text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E] cursor-pointer"
           >
             <div className="relative aspect-[4/3] w-full bg-neutral-100 overflow-hidden">
-              <DishImage src={product.image_url} alt={product.name} />
+              <DishImage src={resolveAssetUrl(product.image_url)} alt={product.name} />
               {!product.available && (
                 <div className="absolute inset-0 bg-black/55 flex items-center justify-center">
                   <span className="text-xs font-bold tracking-wide text-white bg-black/80 px-2.5 py-1 rounded">

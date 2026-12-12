@@ -108,11 +108,13 @@ const BellaCiaoInteractiveMap: React.FC<InnerMapProps> = ({ place, directionsHre
 
 interface GoogleMapsLocationProps {
   settings: StorefrontSettings;
+  staticMode?: boolean;
   onPlaceLoaded?: (place: GooglePlaceSnapshot) => void;
 }
 
 export const GoogleMapsLocation: React.FC<GoogleMapsLocationProps> = ({
   settings,
+  staticMode = false,
   onPlaceLoaded,
 }) => {
   const [place, setPlace] = useState<GooglePlaceSnapshot>({
@@ -141,14 +143,17 @@ export const GoogleMapsLocation: React.FC<GoogleMapsLocationProps> = ({
   const hasValidKey = Boolean(apiKey && apiKey !== 'MY_GOOGLE_MAPS_API_KEY');
 
   useEffect(() => {
+    if (staticMode) return;
     let cancelled = false;
     const loadPlace = async () => {
       try {
-        const resp = await fetch('/api/location/google-place');
+        const resp = await fetch('./api/location/google-place');
         if (resp.status === 429) {
           window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
           return;
         }
+        const contentType = resp.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) return;
         const data = (await resp.json()) as GooglePlaceSnapshot & { status?: string };
         if (data?.status === 'RESOURCE_EXHAUSTED') {
           window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
@@ -166,7 +171,7 @@ export const GoogleMapsLocation: React.FC<GoogleMapsLocationProps> = ({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [staticMode]);
 
   const mapsListingUrl = settings.maps_url || place.googleMapsUri;
   const directionsHref = place.directionsUri || mapsListingUrl;

@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Menu, Search, ShieldCheck, ShoppingBag, X } from 'lucide-react';
 import type { Product, StorefrontSettings } from '../types';
-import { formatPKR, getStartingPrice, LABELS } from '../utils/format';
+import { formatPKR, getStartingPrice, LABELS, resolveAssetUrl } from '../utils/format';
 
 interface HeaderProps {
   settings: StorefrontSettings;
@@ -111,7 +111,7 @@ export const Header: React.FC<HeaderProps> = ({
             className="flex items-center gap-2 sm:gap-2.5 shrink-0 min-w-0"
           >
             <img
-              src={settings.logo_url || '/uploads/bella-ciao-logo.png'}
+              src={resolveAssetUrl(settings.logo_url, './uploads/bella-ciao-logo.png')}
               alt={`${settings.restaurant_name} original logo`}
               referrerPolicy="no-referrer"
               className="w-8 h-8 sm:w-10 sm:h-10 object-contain rounded-full shrink-0 bg-[#141416]"

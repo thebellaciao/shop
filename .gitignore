@@ -10,3 +10,4 @@ data/
 .aistudio/
 .playwright-cli/
 .gmp_cache/
+public/assets/aistudio/

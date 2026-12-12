@@ -56,3 +56,15 @@ export function getStartingPrice(
   }
   return promoPrice !== null && promoPrice > 0 ? promoPrice : basePrice;
 }
+
+export function resolveAssetUrl(url: string | null | undefined, fallback = ''): string {
+  const raw = (url || fallback || '').trim();
+  if (!raw) return '';
+  if (/^(https?:|data:|blob:)/i.test(raw)) return raw;
+  if (raw.startsWith('./')) return raw;
+  if (raw.startsWith('/uploads/') || raw.startsWith('/src/assets/')) {
+    return `.${raw}`;
+  }
+  return raw;
+}
+

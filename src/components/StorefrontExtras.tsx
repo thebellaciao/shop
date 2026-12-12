@@ -12,7 +12,8 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import type { Category, Product, StorefrontSettings } from '../types';
-import { formatPKR, getStartingPrice, LABELS } from '../utils/format';
+import { formatPKR, getStartingPrice, LABELS, resolveAssetUrl } from '../utils/format';
+import { lookupStaticOrderStatus } from '../utils/staticStore';
 import { GoogleMapsLocation, type GooglePlaceSnapshot } from './GoogleMapsLocation';
 
 interface StorefrontExtrasProps {
@@ -20,6 +21,7 @@ interface StorefrontExtrasProps {
   categories: Category[];
   products: Product[];
   lang: 'en' | 'ur';
+  staticMode?: boolean;
   lastOrderNumber?: string;
   onSelectProduct: (product: Product) => void;
   onQuickOrder: (product: Product) => void;
@@ -39,6 +41,7 @@ export const StorefrontExtras: React.FC<StorefrontExtrasProps> = ({
   categories,
   products,
   lang,
+  staticMode = false,
   lastOrderNumber,
   onSelectProduct,
   onQuickOrder,
@@ -92,7 +95,24 @@ export const StorefrontExtras: React.FC<StorefrontExtrasProps> = ({
     setOrderLookupError('');
     setOrderLookupResult(null);
     try {
-      const resp = await fetch(`/api/orders/status/${encodeURIComponent(code)}`);
+      if (staticMode) {
+        const localMatch = lookupStaticOrderStatus(code);
+        if (localMatch) {
+          setOrderLookupResult(localMatch);
+        } else {
+          setOrderLookupError('Order not found in this browser.');
+        }
+        return;
+      }
+
+      const resp = await fetch(`./api/orders/status/${encodeURIComponent(code)}`);
+      const contentType = resp.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        const localMatch = lookupStaticOrderStatus(code);
+        if (localMatch) setOrderLookupResult(localMatch);
+        else setOrderLookupError('Order not found.');
+        return;
+      }
       const data = await resp.json();
       if (!resp.ok) {
         setOrderLookupError(data.error || 'Order not found.');
@@ -100,7 +120,9 @@ export const StorefrontExtras: React.FC<StorefrontExtrasProps> = ({
         setOrderLookupResult(data as OrderStatusResult);
       }
     } catch {
-      setOrderLookupError('Unable to check order status right now.');
+      const localMatch = lookupStaticOrderStatus(code);
+      if (localMatch) setOrderLookupResult(localMatch);
+      else setOrderLookupError('Unable to check order status right now.');
     } finally {
       setOrderLookupLoading(false);
     }
@@ -145,7 +167,7 @@ export const StorefrontExtras: React.FC<StorefrontExtrasProps> = ({
                       <div className="aspect-[4/3] bg-black/40 overflow-hidden">
                         {deal.image_url && (
                           <img
-                            src={deal.image_url}
+                            src={resolveAssetUrl(deal.image_url)}
                             alt={deal.name}
                             loading="lazy"
                             referrerPolicy="no-referrer"
@@ -362,7 +384,7 @@ export const StorefrontExtras: React.FC<StorefrontExtrasProps> = ({
               <div>
                 <div className="flex items-center gap-3 mb-4">
                   <img
-                    src={settings.logo_url || '/uploads/bella-ciao-logo.png'}
+                    src={resolveAssetUrl(settings.logo_url, './uploads/bella-ciao-logo.png')}
                     alt={`${settings.restaurant_name} original logo`}
                     referrerPolicy="no-referrer"
                     className="w-14 h-14 object-contain rounded-full bg-black"
@@ -403,7 +425,7 @@ export const StorefrontExtras: React.FC<StorefrontExtrasProps> = ({
           </div>
 
           {/* Interactive Google Map at the End Showing Address via Google Maps */}
-          <GoogleMapsLocation settings={settings} onPlaceLoaded={setPlaceInfo} />
+          <GoogleMapsLocation settings={settings} staticMode={staticMode} onPlaceLoaded={setPlaceInfo} />
         </div>
       </section>
 
@@ -412,7 +434,7 @@ export const StorefrontExtras: React.FC<StorefrontExtrasProps> = ({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
           <div className="flex items-center gap-3">
             <img
-              src={settings.logo_url || '/uploads/bella-ciao-logo.png'}
+              src={resolveAssetUrl(settings.logo_url, './uploads/bella-ciao-logo.png')}
               alt={`${settings.restaurant_name} logo`}
               referrerPolicy="no-referrer"
               className="w-10 h-10 object-contain rounded-full bg-black"
