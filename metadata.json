@@ -1,0 +1,8 @@
+{
+  "name": "Bella Ciao Pizza Point",
+  "description": "Order freshly baked pizzas, special crust creations, burgers, and deals online from The Bella Ciao Pizza Point in Wazirabad with instant WhatsApp ordering.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
